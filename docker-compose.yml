@@ -408,25 +408,11 @@ services:
       - ${CONFIG_ROOT:-.}/cleanuparr/logs:/var/logs
       - ${CONFIG_ROOT:-.}/cleanuparr/ignored.txt:/usr/ignored.txt
       - ${CONFIG_ROOT:-.}/cleanuparr/blacklist.json:/usr/blacklist.json
+      - ${CONFIG_ROOT:-.}/cleanuparr:/config
     environment:
       - TZ=${TIMEZONE}
       - PUID=${USER_ID}
       - PGID=${GROUP_ID}
-      - BASE_PATH=/cleanuparr
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.cleanuparr.rule=(Host(`${HOSTNAME}`) && PathPrefix(`/cleanuparr`))
-      - traefik.http.routers.cleanuparr.tls=true
-      - traefik.http.routers.cleanuparr.tls.certresolver=myresolver
-      - traefik.http.services.cleanuparr.loadbalancer.server.port=11011
-      - homepage.group=Download
-      - homepage.name=Cleanuparr
-      - homepage.icon=cleanuperr.png
-      - homepage.href=/cleanuparr
-      - homepage.description=Cleanuparr
-      - homepage.weight=5
-    profiles:
-      - cleanuparr
   sabnzbd:
     image: lscr.io/linuxserver/sabnzbd:latest
     container_name: sabnzbd
