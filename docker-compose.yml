@@ -399,7 +399,7 @@ services:
     container_name: cleanuparr
     restart: always
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:11011/cleanuparr/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:11011/health"]
       interval: 1m
       timeout: 10s
       start_period: 30s
