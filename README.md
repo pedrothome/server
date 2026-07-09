@@ -360,26 +360,30 @@ apps get a single-level hostname under the zone apex, e.g. `milhas.gabiepedro.co
 `5etools.gabiepedro.com.br`.
 
 ```
-Browser ──TLS──▶ Cloudflare edge ──tunnel──▶ cloudflared ──http──▶ traefik:8000 (cloudflared entrypoint)
+Browser ──TLS──▶ Cloudflare edge ──tunnel──▶ cloudflared ──https──▶ traefik:8443 (cloudflared entrypoint)
                                                                         │
                                                         error-pages ◀── ├── forward-auth (Google) ──▶ app
 ```
 
-TLS is terminated at Cloudflare's edge, so external hostnames **must be single-level**
-(`app.gabiepedro.com.br`) to be covered by the free Universal SSL certificate. Deeper names like
-`app.sub.gabiepedro.com.br` would require the paid Advanced Certificate Manager.
+External hostnames **must be single-level** (`app.gabiepedro.com.br`) to be covered by Cloudflare's
+free Universal SSL certificate at the edge. Deeper names like `app.sub.gabiepedro.com.br` would
+require the paid Advanced Certificate Manager.
 
-Traefik receives tunnel traffic on a dedicated, **host-unpublished** entrypoint (`:8000`), keeping
-external routers isolated from the internal `web-secure` entrypoint.
+Traefik receives tunnel traffic on a dedicated, **host-unpublished** entrypoint (`:8443`), keeping
+external routers isolated from the internal `web-secure` entrypoint. This entrypoint speaks **HTTPS**
+on purpose: cloudflared copies the origin scheme into `X-Forwarded-Proto`, so an HTTP origin would
+make forward-auth build an `http://` redirect and Google would reject it with `redirect_uri_mismatch`.
 
 ### One-time setup
 
 1. **Cloudflare Zero Trust → Networks → Tunnels**: create a tunnel and copy its token into
    `CLOUDFLARE_TUNNEL_TOKEN`. Under the tunnel's **Public Hostnames**, add one entry per app you expose
-   (recommended over a wildcard, so you don't accidentally expose internal names):
-   - `5etools.gabiepedro.com.br` → `HTTP` → `traefik:8000`
-   - `milhas.gabiepedro.com.br` → `HTTP` → `traefik:8000`
-   - `auth.gabiepedro.com.br` → `HTTP` → `traefik:8000`
+   (recommended over a wildcard, so you don't accidentally expose internal names), all pointing to
+   `HTTPS` → `traefik:8443` with **No TLS Verify** enabled (TLS tab → "No TLS Verify"), since the
+   origin certificate is for the public hostname, not `traefik`:
+   - `5etools.gabiepedro.com.br` → `HTTPS` → `traefik:8443`
+   - `milhas.gabiepedro.com.br` → `HTTPS` → `traefik:8443`
+   - `auth.gabiepedro.com.br` → `HTTPS` → `traefik:8443`
 2. **Google Cloud Console → Credentials**: create an OAuth *Web* client. Set the authorized redirect URI
    to `https://auth.gabiepedro.com.br/_oauth`. Put the values in `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 3. Set `FORWARD_AUTH_SECRET` (`openssl rand -hex 24`) and `FORWARD_AUTH_WHITELIST` (comma-separated e-mails).

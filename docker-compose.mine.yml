@@ -14,11 +14,12 @@ services:
       - --providers.docker.exposedbydefault=false
       - --entrypoints.web.address=:80
       - --entrypoints.web-secure.address=:443
-      # Dedicated entrypoint fed exclusively by the Cloudflare tunnel (cloudflared -> traefik:8000).
+      # Dedicated TLS entrypoint fed exclusively by the Cloudflare tunnel (cloudflared -> https://traefik:8443).
       # Not published to the host, so it is only reachable from inside the docker network.
-      # TLS for external traffic is terminated at Cloudflare's edge; cloudflared forwards plain HTTP
-      # plus X-Forwarded-* headers, which we trust here so forward-auth builds correct https redirects.
-      - --entrypoints.cloudflared.address=:8000
+      # It must be HTTPS: cloudflared sets X-Forwarded-Proto to match the origin scheme, so an HTTP
+      # origin makes forward-auth see "http" and build an http:// redirect (Google redirect_uri_mismatch).
+      # Talking TLS here makes Traefik see a real https request and forward the correct scheme.
+      - --entrypoints.cloudflared.address=:8443
       - --entrypoints.cloudflared.forwardedHeaders.insecure=true
       - --entrypoints.web.http.redirections.entryPoint.to=web-secure
       - --entrypoints.web.http.redirections.entryPoint.scheme=https
@@ -78,6 +79,8 @@ services:
       # the forward-auth middleware so it can process the Google /_oauth callback.
       - traefik.http.routers.forward-auth.rule=(Host(`${FORWARD_AUTH_HOSTNAME}`))
       - traefik.http.routers.forward-auth.entrypoints=cloudflared
+      - traefik.http.routers.forward-auth.tls=true
+      - traefik.http.routers.forward-auth.tls.certresolver=myresolver
       - traefik.http.routers.forward-auth.middlewares=forward-auth
       - traefik.http.services.forward-auth.loadbalancer.server.port=4181
       # Reusable middleware definition referenced by external app routers.
@@ -112,6 +115,7 @@ services:
       - traefik.http.routers.error-pages-cf.rule=HostRegexp(`.+`)
       - traefik.http.routers.error-pages-cf.priority=1
       - traefik.http.routers.error-pages-cf.entrypoints=cloudflared
+      - traefik.http.routers.error-pages-cf.tls=true
       - traefik.http.routers.error-pages-cf.service=error-pages
       - traefik.http.routers.error-pages-cf.middlewares=error-pages
 
@@ -820,6 +824,8 @@ services:
       # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
       - traefik.http.routers.dnd-ext.rule=(Host(`${DND_EXTERNAL_HOSTNAME}`))
       - traefik.http.routers.dnd-ext.entrypoints=cloudflared
+      - traefik.http.routers.dnd-ext.tls=true
+      - traefik.http.routers.dnd-ext.tls.certresolver=myresolver
       - traefik.http.routers.dnd-ext.service=dnd
       - traefik.http.routers.dnd-ext.middlewares=error-pages,forward-auth
     volumes:
@@ -851,6 +857,8 @@ services:
       # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
       - traefik.http.routers.milhas-ext.rule=(Host(`${MILHAS_EXTERNAL_HOSTNAME}`))
       - traefik.http.routers.milhas-ext.entrypoints=cloudflared
+      - traefik.http.routers.milhas-ext.tls=true
+      - traefik.http.routers.milhas-ext.tls.certresolver=myresolver
       - traefik.http.routers.milhas-ext.service=milhas
       - traefik.http.routers.milhas-ext.middlewares=error-pages,forward-auth
 
