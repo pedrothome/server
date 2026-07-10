@@ -110,6 +110,11 @@ services:
       - traefik.http.routers.error-pages-secure.priority=1
       - traefik.http.routers.error-pages-secure.entrypoints=web-secure
       - traefik.http.routers.error-pages-secure.tls=true
+      # Wildcard cert so any nonexistent *.local host shows the error page over valid HTTPS
+      # (without it, unknown SNIs get Traefik's self-signed default cert = browser warning).
+      - traefik.http.routers.error-pages-secure.tls.certresolver=myresolver
+      - traefik.http.routers.error-pages-secure.tls.domains[0].main=${LOCAL_HOSTNAME}
+      - traefik.http.routers.error-pages-secure.tls.domains[0].sans=*.${LOCAL_HOSTNAME}
       - traefik.http.routers.error-pages-secure.service=error-pages
       - traefik.http.routers.error-pages-secure.middlewares=error-pages
       - traefik.http.routers.error-pages-cf.rule=HostRegexp(`.+`)
