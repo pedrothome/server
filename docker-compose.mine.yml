@@ -834,7 +834,7 @@ services:
 
   # my projects stack
   milhas:
-    build: ../milhas
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/milhas
     container_name: milhas
     restart: unless-stopped
     ports:
@@ -861,6 +861,43 @@ services:
       - traefik.http.routers.milhas-ext.tls.certresolver=myresolver
       - traefik.http.routers.milhas-ext.service=milhas
       - traefik.http.routers.milhas-ext.middlewares=error-pages,forward-auth
+
+  # Trip planner (Next.js + embedded Python pipeline), single container on :3000.
+  # Trips created/edited from the /manage UI persist in the mounted project dirs.
+  travel:
+    build:
+      context: ${CUSTOM_APPLICATIONS_PATH:-.}/travel
+      args:
+        # Optional Google Places photo gallery (build-time, client-side). Empty = hidden.
+        NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+    container_name: travel
+    restart: unless-stopped
+    # Run as the host user so trips created via the UI stay editable on the host.
+    user: "${USER_ID}:${GROUP_ID}"
+    environment:
+      - TZ=${TIMEZONE}
+    # App settings (MAPS_PROVIDER, KML_SYNC_INTERVAL_MIN, etc.) come from the project .env.
+    env_file:
+      - path: ${CUSTOM_APPLICATIONS_PATH:-.}/travel/.env
+        required: false
+    volumes:
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/my_trips:/app/my_trips
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/cache:/app/cache
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/web/public/data:/app/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.travel.rule=(Host(`${TRAVEL_HOSTNAME}`))
+      - traefik.http.routers.travel.entrypoints=web-secure
+      - traefik.http.routers.travel.tls=true
+      - traefik.http.routers.travel.tls.certresolver=myresolver
+      - traefik.http.services.travel.loadbalancer.server.port=3000
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      - traefik.http.routers.travel-ext.rule=(Host(`${TRAVEL_EXTERNAL_HOSTNAME}`))
+      - traefik.http.routers.travel-ext.entrypoints=cloudflared
+      - traefik.http.routers.travel-ext.tls=true
+      - traefik.http.routers.travel-ext.tls.certresolver=myresolver
+      - traefik.http.routers.travel-ext.service=travel
+      - traefik.http.routers.travel-ext.middlewares=error-pages,forward-auth
 
 networks:
   default:
