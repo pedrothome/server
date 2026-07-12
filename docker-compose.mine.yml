@@ -375,6 +375,13 @@ services:
       timeout: 10s
       retries: 3
     restart: always
+    # qBittorrent shares this container's network namespace (network_mode: service:vpn),
+    # so it has no DNS name of its own. Expose it here so `qbittorrent:8080` resolves for
+    # cleanuparr, decluttarr, etc. (which reach qBittorrent through the vpn container).
+    networks:
+      default:
+        aliases:
+          - qbittorrent
   unpackerr:
     image: golift/unpackerr
     container_name: unpackerr
