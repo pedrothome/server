@@ -160,6 +160,15 @@ services:
       - HOMEPAGE_VAR_WEATHER_LONG=${HOMEPAGE_VAR_WEATHER_LONG}
       - HOMEPAGE_VAR_WEATHER_TIME=${TIMEZONE}
       - HOMEPAGE_VAR_WEATHER_UNIT=${HOMEPAGE_VAR_WEATHER_UNIT}
+      # Service-widget credentials (referenced as {{HOMEPAGE_VAR_*}} in services.yaml)
+      - HOMEPAGE_VAR_SONARR_KEY=${SONARR_API_KEY}
+      - HOMEPAGE_VAR_RADARR_KEY=${RADARR_API_KEY}
+      - HOMEPAGE_VAR_PROWLARR_KEY=${PROWLARR_API_KEY}
+      - HOMEPAGE_VAR_BAZARR_KEY=${BAZARR_API_KEY}
+      - HOMEPAGE_VAR_OVERSEERR_KEY=${OVERSEERR_API_KEY}
+      - HOMEPAGE_VAR_QBIT_USERNAME=${QBITTORRENT_USERNAME}
+      - HOMEPAGE_VAR_QBIT_PASSWORD=${QBITTORRENT_PASSWORD}
+      - HOMEPAGE_VAR_PIHOLE_PASSWORD=${PIE_HOLE_PASSWORD}
       - HOMEPAGE_ALLOWED_HOSTS=${LOCAL_HOSTNAME}
     volumes:
       - ${CONFIG_ROOT:-.}/homepage:/app/config
@@ -167,7 +176,7 @@ services:
       - ${DATA_ROOT}:/data
     restart: always
     command:
-      [sh, -c, "cp -n /app/config/tpl/*.yaml /app/config && node server.js"]
+      [sh, -c, "cp -n /app/config/tpl/*.yaml /app/config 2>/dev/null || true; node server.js"]
     labels:
       - traefik.enable=true
       - traefik.http.routers.homepage.rule=(Host(`${LOCAL_HOSTNAME}`))
