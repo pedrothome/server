@@ -30,7 +30,7 @@ services:
       - --certificatesresolvers.myresolver.acme.caserver=${LETS_ENCRYPT_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
       - --certificatesresolvers.myresolver.acme.email=${LETS_ENCRYPT_EMAIL}
       - --certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json
-      - --log.level=DEBUG
+      #- --log.level=DEBUG
     ports:
       - "80:80"
       - "443:443"
@@ -142,12 +142,26 @@ services:
       - traefik.http.routers.homarr.tls=true
       - traefik.http.routers.homarr.tls.certresolver=myresolver
       - traefik.http.services.homarr.loadbalancer.server.port=7575
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      - traefik.http.routers.homarr-ext.rule=(Host(`${HOMARR_EXTERNAL_HOSTNAME}`))
+      - traefik.http.routers.homarr-ext.entrypoints=cloudflared
+      - traefik.http.routers.homarr-ext.tls=true
+      - traefik.http.routers.homarr-ext.tls.certresolver=myresolver
+      - traefik.http.routers.homarr-ext.service=homarr
+      - traefik.http.routers.homarr-ext.middlewares=error-pages,forward-auth
     environment:
       - PUID=${USER_ID}
       - PGID=${GROUP_ID}
       - TZ=${TIMEZONE}
-    profiles:
-      - homarr
+      - LOG_LEVEL=debug
+      # Docker auto-sets HOSTNAME to the container ID, and Homarr's Next.js
+      # server binds to it instead of all interfaces, so it never listens on
+      # localhost. That makes the container's own healthcheck (wget against
+      # localhost) fail with "Connection refused" forever. Overriding it
+      # forces the server to bind to all interfaces, including loopback.
+      - HOSTNAME=0.0.0.0
+    #profiles:
+      #- homarr
   homepage:
     image: ghcr.io/gethomepage/homepage:latest
     container_name: homepage
@@ -518,13 +532,14 @@ services:
     - traefik.http.middlewares.suggestarr-strip-slash.redirectregex.regex=(^.*\/suggestarr$$)
     - traefik.http.middlewares.suggestarr-strip-slash.redirectregex.replacement=$$1/
     - traefik.http.middlewares.suggestarr-strip-slash.redirectregex.permanent=false
+    profiles:
+      - suggestarr
   autobrr:
     container_name: autobrr
     image: ghcr.io/autobrr/autobrr:latest
     restart: always
     environment:
       - TZ=${TIMEZONE}
-      - AUTOBRR__BASE_URL=/autobrr/
     user: ${USER_ID}:${GROUP_ID}
     volumes:
       - ${CONFIG_ROOT:-.}/autobrr:/config
@@ -780,6 +795,22 @@ services:
       - traefik.http.routers.portaineredge.tls.certresolver=myresolver
       - traefik.http.routers.portaineredge.service=portaineredge
       - traefik.http.services.portaineredge.loadbalancer.server.port=8000
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    restart: always
+    environment:
+      - TZ=${TIMEZONE}
+    volumes:
+      - ${CONFIG_ROOT:-.}/uptime-kuma:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.uptime-kuma.rule=(Host(`${UPTIMEKUMA_HOSTNAME}`))
+      - traefik.http.routers.uptime-kuma.tls=true
+      - traefik.http.routers.uptime-kuma.tls.certresolver=myresolver
+      - traefik.http.routers.uptime-kuma.service=uptime-kuma
+      - traefik.http.services.uptime-kuma.loadbalancer.server.port=3001
   pihole:
     container_name: pihole
     image: pihole/pihole:latest
@@ -904,7 +935,6 @@ services:
     volumes:
       - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/my_trips:/app/my_trips
       - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/cache:/app/cache
-      - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/web/public/data:/app/data
     labels:
       - traefik.enable=true
       - traefik.http.routers.travel.rule=(Host(`${TRAVEL_HOSTNAME}`))
