@@ -45,3 +45,4 @@ docker-compose.override.yml
 /suggestarr
 /jellyseerr
 /custom_applications
+/oauth2-proxy/authenticated-emails.txt

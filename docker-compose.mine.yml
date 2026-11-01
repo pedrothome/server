@@ -58,34 +58,60 @@ services:
     depends_on:
       - traefik
 
-  # traefik-forward-auth: gates external routers behind Google OAuth. Only e-mails in
-  # FORWARD_AUTH_WHITELIST are allowed; anyone else gets a 401 rendered by error-pages.
-  traefik-forward-auth:
-    image: thomseddon/traefik-forward-auth:2
-    container_name: traefik-forward-auth
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-proxy
     restart: always
+    command:
+      - --http-address=0.0.0.0:4180
+      - --reverse-proxy=true                 # trust X-Forwarded-* from Traefik
+      - --upstream=static://202              # auth-only; no real upstream to proxy
+      - --provider=google
+      - --redirect-url=https://auth.gabiepedro.com.br/oauth2/callback
+      # Restrict to specific accounts (email-domain=* means "any domain, but the
+      # emails file is the real allow-list").
+      - --email-domain=*
+      - --authenticated-emails-file=/etc/oauth2-proxy/authenticated-emails.txt
+      # Single sign-on across every *.gabiepedro.com.br app.
+      - --cookie-domain=.gabiepedro.com.br
+      - --whitelist-domain=.gabiepedro.com.br
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      # Per-request CSRF cookie: concurrent auth flows (Next.js SPA) no longer clobber
+      # each other -- the whole reason we are migrating off thomseddon.
+      - --cookie-csrf-per-request=true
+      - --cookie-csrf-expire=5m
+      - --set-xauthrequest=true              # expose X-Auth-Request-* for authResponseHeaders
+      - --skip-provider-button=true          # go straight to Google, no interstitial
     environment:
-      - DEFAULT_PROVIDER=google
-      - PROVIDERS_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - PROVIDERS_GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-      - SECRET=${FORWARD_AUTH_SECRET}
-      - AUTH_HOST=${FORWARD_AUTH_HOSTNAME}
-      - COOKIE_DOMAIN=${EXTERNAL_HOSTNAME}
-      - WHITELIST=${FORWARD_AUTH_WHITELIST}
-      - LOG_LEVEL=info
+      - OAUTH2_PROXY_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - OAUTH2_PROXY_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - OAUTH2_PROXY_COOKIE_SECRET=${FORWARD_AUTH_SECRET}
+    volumes:
+      - ${CONFIG_ROOT:-.}/oauth2-proxy/authenticated-emails.txt:/etc/oauth2-proxy/authenticated-emails.txt:ro
     labels:
       - traefik.enable=true
-      # Callback host (auth.<external>). Must be reachable through the tunnel and carries
-      # the forward-auth middleware so it can process the Google /_oauth callback.
-      - traefik.http.routers.forward-auth.rule=(Host(`${FORWARD_AUTH_HOSTNAME}`))
-      - traefik.http.routers.forward-auth.entrypoints=cloudflared
-      - traefik.http.routers.forward-auth.tls=true
-      - traefik.http.routers.forward-auth.tls.certresolver=myresolver
-      - traefik.http.routers.forward-auth.middlewares=forward-auth
-      - traefik.http.services.forward-auth.loadbalancer.server.port=4181
-      # Reusable middleware definition referenced by external app routers.
-      - traefik.http.middlewares.forward-auth.forwardauth.address=http://traefik-forward-auth:4181
-      - traefik.http.middlewares.forward-auth.forwardauth.authResponseHeaders=X-Forwarded-User
+      # Auth host: serves /oauth2/callback + /oauth2/sign_in, reached via the tunnel.
+      - traefik.http.routers.oauth2-proxy.rule=Host(`${FORWARD_AUTH_HOSTNAME}`)
+      - traefik.http.routers.oauth2-proxy.entrypoints=cloudflared
+      - traefik.http.routers.oauth2-proxy.tls=true
+      - traefik.http.routers.oauth2-proxy.tls.certresolver=myresolver
+      - traefik.http.routers.oauth2-proxy.service=oauth2-proxy
+      - traefik.http.services.oauth2-proxy.loadbalancer.server.port=4180
+
+      # oauth-auth: per-request check against oauth2-proxy; 401 when not signed in.
+      - traefik.http.middlewares.oauth-auth.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth
+      - traefik.http.middlewares.oauth-auth.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+
+      # oauth-errors: turn that 401 into a real 302 to the Google sign-in flow.
+      - traefik.http.middlewares.oauth-errors.errors.status=401-403
+      - traefik.http.middlewares.oauth-errors.errors.service=oauth2-proxy
+      - traefik.http.middlewares.oauth-errors.errors.query=/oauth2/sign_in?rd={url}
+      - traefik.http.middlewares.oauth-errors.errors.statusRewrites.401=302
+
+      # forward-auth: the name the *-ext routers already reference = errors + auth.
+      - traefik.http.middlewares.forward-auth.chain.middlewares=oauth-errors,oauth-auth
 
   # error-pages: catch-all router (lowest priority) that renders styled pages for any
   # 4xx/5xx, including 404 (unknown host/path) and 401 (authenticated but not whitelisted).
@@ -143,12 +169,12 @@ services:
       - traefik.http.routers.homarr.tls.certresolver=myresolver
       - traefik.http.services.homarr.loadbalancer.server.port=7575
       # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
-      - traefik.http.routers.homarr-ext.rule=(Host(`${HOMARR_EXTERNAL_HOSTNAME}`))
-      - traefik.http.routers.homarr-ext.entrypoints=cloudflared
-      - traefik.http.routers.homarr-ext.tls=true
-      - traefik.http.routers.homarr-ext.tls.certresolver=myresolver
-      - traefik.http.routers.homarr-ext.service=homarr
-      - traefik.http.routers.homarr-ext.middlewares=error-pages,forward-auth
+      # - traefik.http.routers.homarr-ext.rule=(Host(`${HOMARR_EXTERNAL_HOSTNAME}`))
+      # - traefik.http.routers.homarr-ext.entrypoints=cloudflared
+      # - traefik.http.routers.homarr-ext.tls=true
+      # - traefik.http.routers.homarr-ext.tls.certresolver=myresolver
+      # - traefik.http.routers.homarr-ext.service=homarr
+      # - traefik.http.routers.homarr-ext.middlewares=error-pages,forward-auth
     environment:
       - PUID=${USER_ID}
       - PGID=${GROUP_ID}
@@ -193,10 +219,17 @@ services:
       [sh, -c, "cp -n /app/config/tpl/*.yaml /app/config 2>/dev/null || true; node server.js"]
     labels:
       - traefik.enable=true
-      - traefik.http.routers.homepage.rule=(Host(`${LOCAL_HOSTNAME}`))
+      - traefik.http.routers.homepage.rule=(Host(`${HOMEPAGE_HOSTNAME}`))
       - traefik.http.routers.homepage.tls=true
       - traefik.http.routers.homepage.tls.certresolver=myresolver
       - traefik.http.services.homepage.loadbalancer.server.port=3000
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      - traefik.http.routers.homepage-ext.rule=(Host(`${HOMEPAGE_EXTERNAL_HOSTNAME}`))
+      - traefik.http.routers.homepage-ext.entrypoints=cloudflared
+      - traefik.http.routers.homepage-ext.tls=true
+      - traefik.http.routers.homepage-ext.tls.certresolver=myresolver
+      - traefik.http.routers.homepage-ext.service=homepage
+      - traefik.http.routers.homepage-ext.middlewares=error-pages,forward-auth
   sonarr:
     image: lscr.io/linuxserver/sonarr
     container_name: sonarr
@@ -632,7 +665,7 @@ services:
       - traefik.http.routers.overseerr.tls=true
       - traefik.http.routers.overseerr.tls.certresolver=myresolver
       - traefik.http.services.overseerr.loadbalancer.server.port=5055
-  
+
   #JELLYFIN STACK
   jellyfin:
     image: lscr.io/linuxserver/jellyfin
@@ -665,7 +698,7 @@ services:
       - /dev/dri/card0:/dev/dri/card0
     profiles:
       - jellyfin
-  
+
   #BOOKS STACK
   calibre:
     image: lscr.io/linuxserver/calibre:latest
@@ -690,7 +723,6 @@ services:
       - traefik.http.routers.calibre.tls.certresolver=myresolver
       - traefik.http.routers.calibre.service=calibre_web
       - traefik.http.services.calibre_web.loadbalancer.server.port=8080
-      
       - traefik.http.routers.calibreui.rule=(Host(`${CALIBRE_UI_HOSTNAME}`))
       - traefik.http.routers.calibreui.tls=true
       - traefik.http.routers.calibreui.tls.certresolver=myresolver
@@ -720,7 +752,7 @@ services:
       - traefik.http.services.calibre.loadbalancer.server.port=8083
     profiles:
       - calibre-web
-  
+
   #FILE TRANSFER STACK
   pairdrop:
     image: lscr.io/linuxserver/pairdrop:latest
@@ -738,7 +770,7 @@ services:
       - traefik.http.routers.pairdrop.tls=true
       - traefik.http.routers.pairdrop.tls.certresolver=myresolver
       - traefik.http.services.pairdrop.loadbalancer.server.port=3000
-  
+
   #UTILS STACK
   dash:
     image: mauricenino/dashdot:latest
@@ -852,7 +884,7 @@ services:
     depends_on:
       pihole:
         condition: service_healthy
-    
+
   5etools:
     image: jafner/5etools-docker:latest
     container_name: 5etools
@@ -949,6 +981,84 @@ services:
       - traefik.http.routers.travel-ext.tls.certresolver=myresolver
       - traefik.http.routers.travel-ext.service=travel
       - traefik.http.routers.travel-ext.middlewares=error-pages,forward-auth
+
+  # Launcher: PWA estático com os atalhos dos apps expostos externamente, feito para
+  # ficar salvo na tela de início do celular. Sem estado — a lista vive em apps.json,
+  # montado do projeto para poder editar sem rebuildar a imagem.
+  launcher:
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/launcher
+    container_name: launcher
+    restart: unless-stopped
+    environment:
+      - TZ=${TIMEZONE}
+    volumes:
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/launcher/public/apps.json:/usr/share/nginx/html/apps.json:ro
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.launcher.rule=(Host(`${LAUNCHER_HOSTNAME}`))
+      - traefik.http.routers.launcher.entrypoints=web-secure
+      - traefik.http.routers.launcher.tls=true
+      - traefik.http.routers.launcher.tls.certresolver=myresolver
+      - traefik.http.services.launcher.loadbalancer.server.port=8080
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      - traefik.http.routers.launcher-ext.rule=(Host(`${LAUNCHER_EXTERNAL_HOSTNAME}`))
+      - traefik.http.routers.launcher-ext.entrypoints=cloudflared
+      - traefik.http.routers.launcher-ext.tls=true
+      - traefik.http.routers.launcher-ext.tls.certresolver=myresolver
+      - traefik.http.routers.launcher-ext.service=launcher
+      - traefik.http.routers.launcher-ext.middlewares=error-pages,forward-auth
+
+  # API auxiliar das automações do Home Assistant (alimentador das gatas +
+  # agenda da barbearia). Stateless: o HA chama :8300 via rest_command e
+  # consome /lamafia/calendar.ics pelo Remote Calendar. Sem autenticação —
+  # portanto só na rede local, nunca no entrypoint cloudflared.
+  ha-helper:
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/ha-helper
+    container_name: ha-helper
+    restart: unless-stopped
+    # Porta publicada porque o Home Assistant roda fora deste host.
+    ports:
+      - "8300:8300"
+    environment:
+      # Hora local do servidor, usada quando o HA não manda now_iso.
+      - TZ=${TIMEZONE}
+    # LAMAFIA_EMAIL / LAMAFIA_PASSWORD ficam no .env do próprio projeto (não versionado).
+    env_file:
+      - path: ${CUSTOM_APPLICATIONS_PATH:-.}/ha-helper/.env
+        required: false
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.ha-helper.rule=(Host(`${HA_HELPER_HOSTNAME}`))
+      - traefik.http.routers.ha-helper.entrypoints=web-secure
+      - traefik.http.routers.ha-helper.tls=true
+      - traefik.http.routers.ha-helper.tls.certresolver=myresolver
+      - traefik.http.services.ha-helper.loadbalancer.server.port=8300
+
+  stirling-pdf:
+    image: stirlingtools/stirling-pdf:latest
+    container_name: stirling-pdf
+    restart: unless-stopped
+    environment:
+      - DOCKER_ENABLE_SECURITY=false
+      - TZ=${TIMEZONE}
+    volumes:
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/stirling-pdf/trainingData:/usr/share/tessdata
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/stirling-pdf/extraConfigs:/configs
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/stirling-pdf/logs:/logs
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.stirling-pdf.rule=(Host(`${STIRLING_PDF_HOSTNAME}`))
+      - traefik.http.routers.stirling-pdf.entrypoints=web-secure
+      - traefik.http.routers.stirling-pdf.tls=true
+      - traefik.http.routers.stirling-pdf.tls.certresolver=myresolver
+      - traefik.http.services.stirling-pdf.loadbalancer.server.port=8080
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      #- traefik.http.routers.stirling-pdf-ext.rule=(Host(`${STIRLING_PDF_EXTERNAL_HOSTNAME}`))
+      #- traefik.http.routers.stirling-pdf-ext.entrypoints=cloudflared
+      #- traefik.http.routers.stirling-pdf-ext.tls=true
+      #- traefik.http.routers.stirling-pdf-ext.tls.certresolver=myresolver
+      #- traefik.http.routers.stirling-pdf-ext.service=stirling-pdf
+      #- traefik.http.routers.stirling-pdf-ext.middlewares=error-pages,forward-auth
 
 networks:
   default:

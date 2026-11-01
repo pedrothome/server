@@ -1,0 +1,77 @@
+# oauth2-proxy: Google OAuth gate for the external (Cloudflare-tunnel) routers.
+#
+# Drop-in replacement for the `traefik-forward-auth` (thomseddon, 2020) service in
+# docker-compose.mine.yml. It re-defines the SAME `forward-auth` middleware name --
+# as a chain of oauth-errors + oauth-auth -- so the *-ext app routers in mine keep
+# working WITHOUT any edit. Unlike thomseddon it uses a per-request CSRF cookie
+# (--cookie-csrf-per-request), which is what fixes the "CSRF cookie does not match
+# state" loop that the Next.js travel app hit.
+#
+# This file is NOT meant to run at the same time as traefik-forward-auth: both would
+# define `forward-auth` and Traefik would pick one at random. See the cutover runbook.
+#
+# Cutover (once): 1) add Google redirect URI https://auth.gabiepedro.com.br/oauth2/callback
+#   2) docker stop traefik-forward-auth   3) docker compose -f docker-compose.oauth2.yml up -d
+# Rollback: docker compose -f docker-compose.oauth2.yml down && docker start traefik-forward-auth
+
+services:
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-proxy
+    restart: always
+    command:
+      - --http-address=0.0.0.0:4180
+      - --reverse-proxy=true                 # trust X-Forwarded-* from Traefik
+      - --upstream=static://202              # auth-only; no real upstream to proxy
+      - --provider=google
+      - --redirect-url=https://auth.gabiepedro.com.br/oauth2/callback
+      # Restrict to specific accounts (email-domain=* means "any domain, but the
+      # emails file is the real allow-list").
+      - --email-domain=*
+      - --authenticated-emails-file=/etc/oauth2-proxy/authenticated-emails.txt
+      # Single sign-on across every *.gabiepedro.com.br app.
+      - --cookie-domain=.gabiepedro.com.br
+      - --whitelist-domain=.gabiepedro.com.br
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      # Per-request CSRF cookie: concurrent auth flows (Next.js SPA) no longer clobber
+      # each other -- the whole reason we are migrating off thomseddon.
+      - --cookie-csrf-per-request=true
+      - --cookie-csrf-expire=5m
+      - --set-xauthrequest=true              # expose X-Auth-Request-* for authResponseHeaders
+      - --skip-provider-button=true          # go straight to Google, no interstitial
+    environment:
+      - OAUTH2_PROXY_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - OAUTH2_PROXY_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - OAUTH2_PROXY_COOKIE_SECRET=${OAUTH2_PROXY_COOKIE_SECRET}
+    volumes:
+      - ${CONFIG_ROOT:-.}/oauth2-proxy/authenticated-emails.txt:/etc/oauth2-proxy/authenticated-emails.txt:ro
+    labels:
+      - traefik.enable=true
+      # Auth host: serves /oauth2/callback + /oauth2/sign_in, reached via the tunnel.
+      - traefik.http.routers.oauth2-proxy.rule=Host(`${FORWARD_AUTH_HOSTNAME}`)
+      - traefik.http.routers.oauth2-proxy.entrypoints=cloudflared
+      - traefik.http.routers.oauth2-proxy.tls=true
+      - traefik.http.routers.oauth2-proxy.tls.certresolver=myresolver
+      - traefik.http.routers.oauth2-proxy.service=oauth2-proxy
+      - traefik.http.services.oauth2-proxy.loadbalancer.server.port=4180
+
+      # oauth-auth: per-request check against oauth2-proxy; 401 when not signed in.
+      - traefik.http.middlewares.oauth-auth.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth
+      - traefik.http.middlewares.oauth-auth.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+
+      # oauth-errors: turn that 401 into a real 302 to the Google sign-in flow.
+      - traefik.http.middlewares.oauth-errors.errors.status=401-403
+      - traefik.http.middlewares.oauth-errors.errors.service=oauth2-proxy
+      - traefik.http.middlewares.oauth-errors.errors.query=/oauth2/sign_in?rd={url}
+      - traefik.http.middlewares.oauth-errors.errors.statusRewrites.401=302
+
+      # forward-auth: the name the *-ext routers already reference = errors + auth.
+      - traefik.http.middlewares.forward-auth.chain.middlewares=oauth-errors,oauth-auth
+
+# Join the network created by the main stack so Traefik can reach oauth2-proxy by name.
+networks:
+  default:
+    name: docker-compose-server
+    external: true
