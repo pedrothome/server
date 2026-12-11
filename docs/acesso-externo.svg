@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 800" width="1100" height="800" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#4285f4"/>
+    </marker>
+  </defs>
+
+  <rect width="1100" height="800" fill="#f8fafc"/>
+
+  <!-- Título -->
+  <text x="550" y="44" text-anchor="middle" font-size="26" font-weight="700" fill="#0f172a">Acesso externo ao home server</text>
+  <text x="550" y="70" text-anchor="middle" font-size="15" fill="#64748b">Cloudflare Tunnel + login com Google · sem abrir nenhuma porta no roteador</text>
+
+  <!-- Moldura do servidor -->
+  <rect x="450" y="110" width="620" height="450" rx="16" fill="#ffffff" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="472" y="138" font-size="15" font-weight="700" fill="#475569">🏠 Servidor em casa (Docker Compose)</text>
+
+  <!-- Navegador -->
+  <rect x="30" y="250" width="140" height="80" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="100" y="283" text-anchor="middle" font-size="17" font-weight="700" fill="#1e293b">Navegador</text>
+  <text x="100" y="305" text-anchor="middle" font-size="13" fill="#475569">você / amigo</text>
+
+  <!-- Cloudflare -->
+  <rect x="230" y="230" width="170" height="120" rx="12" fill="#fff3e6" stroke="#f6821f" stroke-width="2"/>
+  <text x="315" y="268" text-anchor="middle" font-size="18" font-weight="700" fill="#9a4a05">Cloudflare</text>
+  <text x="315" y="293" text-anchor="middle" font-size="13" fill="#7c3f06">DNS · TLS na borda</text>
+  <text x="315" y="313" text-anchor="middle" font-size="13" fill="#7c3f06">Tunnel (edge)</text>
+
+  <!-- cloudflared -->
+  <rect x="475" y="250" width="130" height="80" rx="12" fill="#fff3e6" stroke="#f6821f" stroke-width="2"/>
+  <text x="540" y="283" text-anchor="middle" font-size="17" font-weight="700" fill="#9a4a05">cloudflared</text>
+  <text x="540" y="305" text-anchor="middle" font-size="12" fill="#7c3f06">conexão de saída</text>
+
+  <!-- Traefik -->
+  <rect x="655" y="230" width="160" height="120" rx="12" fill="#e0f4f5" stroke="#0e9aa7" stroke-width="2"/>
+  <text x="735" y="263" text-anchor="middle" font-size="18" font-weight="700" fill="#0b6b73">Traefik</text>
+  <text x="735" y="287" text-anchor="middle" font-size="12" fill="#0b6b73">entrypoint HTTPS dedicado</text>
+  <text x="735" y="305" text-anchor="middle" font-size="12" fill="#0b6b73">ao túnel (:8443)</text>
+  <text x="735" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#0b6b73">middleware forward-auth</text>
+
+  <!-- oauth2-proxy -->
+  <rect x="640" y="440" width="190" height="90" rx="12" fill="#ede7f6" stroke="#7e57c2" stroke-width="2"/>
+  <text x="735" y="472" text-anchor="middle" font-size="17" font-weight="700" fill="#4527a0">oauth2-proxy</text>
+  <text x="735" y="494" text-anchor="middle" font-size="12" fill="#4527a0">allow-list de e-mails</text>
+  <text x="735" y="512" text-anchor="middle" font-size="12" fill="#4527a0">sessão de 28 dias · SSO</text>
+
+  <!-- Apps expostos -->
+  <rect x="895" y="170" width="150" height="240" rx="12" fill="#e8f5e9" stroke="#43a047" stroke-width="2"/>
+  <text x="970" y="200" text-anchor="middle" font-size="16" font-weight="700" fill="#1b5e20">Apps expostos</text>
+  <text x="970" y="220" text-anchor="middle" font-size="11" fill="#2e7d32">(escolhidos a dedo)</text>
+  <rect x="910" y="236" width="120" height="30" rx="8" fill="#ffffff" stroke="#a5d6a7"/>
+  <text x="970" y="256" text-anchor="middle" font-size="13" fill="#1b5e20">Dashboard</text>
+  <rect x="910" y="276" width="120" height="30" rx="8" fill="#ffffff" stroke="#a5d6a7"/>
+  <text x="970" y="296" text-anchor="middle" font-size="13" fill="#1b5e20">App web 1</text>
+  <rect x="910" y="316" width="120" height="30" rx="8" fill="#ffffff" stroke="#a5d6a7"/>
+  <text x="970" y="336" text-anchor="middle" font-size="13" fill="#1b5e20">App web 2</text>
+  <rect x="910" y="356" width="120" height="30" rx="8" fill="#ffffff" stroke="#a5d6a7"/>
+  <text x="970" y="376" text-anchor="middle" font-size="13" fill="#1b5e20">…</text>
+
+  <!-- Apps só locais -->
+  <rect x="895" y="440" width="150" height="90" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="970" y="472" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">Demais apps</text>
+  <text x="970" y="492" text-anchor="middle" font-size="12" fill="#64748b">só na rede local</text>
+  <text x="970" y="510" text-anchor="middle" font-size="12" fill="#64748b">(fora do túnel)</text>
+
+  <!-- Google -->
+  <rect x="230" y="440" width="170" height="90" rx="12" fill="#e8f0fe" stroke="#4285f4" stroke-width="2"/>
+  <text x="315" y="474" text-anchor="middle" font-size="18" font-weight="700" fill="#1a56c4">Google</text>
+  <text x="315" y="496" text-anchor="middle" font-size="12" fill="#1a56c4">login · OAuth 2.0</text>
+  <text x="315" y="514" text-anchor="middle" font-size="12" fill="#1a56c4">(prova quem é você)</text>
+
+  <!-- Setas principais -->
+  <line x1="170" y1="290" x2="228" y2="290" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+  <line x1="400" y1="290" x2="473" y2="290" stroke="#f6821f" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="605" y1="290" x2="653" y2="290" stroke="#475569" stroke-width="2.5" marker-end="url(#arr)"/>
+  <line x1="735" y1="350" x2="735" y2="438" stroke="#7e57c2" stroke-width="2.5" marker-end="url(#arr)"/>
+  <line x1="815" y1="290" x2="893" y2="290" stroke="#43a047" stroke-width="3" marker-end="url(#arr)"/>
+
+  <!-- Login Google: navegador -> Google -->
+  <polyline points="100,330 100,485 228,485" fill="none" stroke="#4285f4" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#arrG)"/>
+  <!-- Google <-> oauth2-proxy -->
+  <line x1="400" y1="485" x2="638" y2="485" stroke="#4285f4" stroke-width="2.5" stroke-dasharray="7 5" marker-start="url(#arrG)" marker-end="url(#arrG)"/>
+  <text x="519" y="476" text-anchor="middle" font-size="12" fill="#1a56c4">callback + e-mail</text>
+
+  <!-- Marcadores numerados -->
+  <g font-size="14" font-weight="700" text-anchor="middle" fill="#ffffff">
+    <circle cx="199" cy="290" r="12" fill="#0f172a"/><text x="199" y="295">1</text>
+    <circle cx="436" cy="290" r="12" fill="#0f172a"/><text x="436" y="295">2</text>
+    <circle cx="629" cy="290" r="12" fill="#0f172a"/><text x="629" y="295">3</text>
+    <circle cx="735" cy="395" r="12" fill="#0f172a"/><text x="735" y="400">4</text>
+    <circle cx="100" cy="420" r="12" fill="#0f172a"/><text x="100" y="425">5</text>
+    <circle cx="854" cy="290" r="12" fill="#0f172a"/><text x="854" y="295">6</text>
+  </g>
+
+  <!-- Legenda -->
+  <line x1="40" y1="600" x2="1060" y2="600" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="40" y="632" font-size="16" font-weight="700" fill="#0f172a">Como funciona</text>
+  <g font-size="14" fill="#334155">
+    <text x="40" y="660"><tspan font-weight="700">1</tspan>  Você abre app.seudominio.com. O DNS aponta para a Cloudflare, que termina o TLS na borda.</text>
+    <text x="40" y="684"><tspan font-weight="700">2</tspan>  A Cloudflare entrega a requisição pelo túnel até o cloudflared. É o servidor que abre a conexão, de dentro para fora.</text>
+    <text x="40" y="708"><tspan font-weight="700">3</tspan>  O cloudflared repassa ao Traefik, em um entrypoint HTTPS usado só pelo tráfego do túnel.</text>
+    <text x="40" y="732"><tspan font-weight="700">4</tspan>  O middleware forward-auth do Traefik pergunta ao oauth2-proxy: existe sessão válida?</text>
+    <text x="40" y="756"><tspan font-weight="700">5</tspan>  Se não, redireciona para o login do Google. Só e-mails da allow-list entram; a sessão dura 28 dias em todos os subdomínios.</text>
+    <text x="40" y="780"><tspan font-weight="700">6</tspan>  Com sessão válida, o Traefik encaminha ao app. Quem não está na lista vê uma página de erro.</text>
+  </g>
+</svg>

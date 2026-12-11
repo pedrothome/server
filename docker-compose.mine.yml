@@ -77,6 +77,8 @@ services:
       - --whitelist-domain=.gabiepedro.com.br
       - --cookie-secure=true
       - --cookie-samesite=lax
+      # Session lifetime: stay signed in for 28 days (default is 168h = 7 days).
+      - --cookie-expire=672h
       # Per-request CSRF cookie: concurrent auth flows (Next.js SPA) no longer clobber
       # each other -- the whole reason we are migrating off thomseddon.
       - --cookie-csrf-per-request=true
@@ -99,8 +101,18 @@ services:
       - traefik.http.routers.oauth2-proxy.service=oauth2-proxy
       - traefik.http.services.oauth2-proxy.loadbalancer.server.port=4180
 
+      # ACCESS MODEL (who may open which external app):
+      #  - FORWARD_AUTH_WHITELIST (.env)   = admins: can open EVERY external app.
+      #  - AUTH_GUESTS_<APP> (.env)        = extra e-mails allowed only on that one app.
+      #  - config/oauth2-proxy/authenticated-emails.txt = who may sign in at all, so it must
+      #    list admins + every guest. Exact, lowercase, comma-separated, no spaces; write a
+      #    '+' in an address as %2B (it is a URL query string).
+      # oauth2-proxy answers 403 on /oauth2/auth when the signed-in e-mail is not in the
+      # route's allowed_emails. An EMPTY allowed_emails means "no restriction", hence the
+      # required-variable check below.
       # oauth-auth: per-request check against oauth2-proxy; 401 when not signed in.
-      - traefik.http.middlewares.oauth-auth.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth
+      # Default for any app: admins only.
+      - traefik.http.middlewares.oauth-auth.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST:?set FORWARD_AUTH_WHITELIST (admin e-mails) in .env}
       - traefik.http.middlewares.oauth-auth.forwardauth.trustForwardHeader=true
       - traefik.http.middlewares.oauth-auth.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
 
@@ -112,6 +124,36 @@ services:
 
       # forward-auth: the name the *-ext routers already reference = errors + auth.
       - traefik.http.middlewares.forward-auth.chain.middlewares=oauth-errors,oauth-auth
+
+      # Per-app: admins + that app's guests (AUTH_GUESTS_<APP>, empty = admins only).
+      - traefik.http.middlewares.oauth-auth-homepage.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_HOMEPAGE:-}
+      - traefik.http.middlewares.oauth-auth-homepage.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-homepage.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-homepage.chain.middlewares=oauth-errors,oauth-auth-homepage
+      - traefik.http.middlewares.oauth-auth-dnd.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_DND:-}
+      - traefik.http.middlewares.oauth-auth-dnd.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-dnd.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-dnd.chain.middlewares=oauth-errors,oauth-auth-dnd
+      - traefik.http.middlewares.oauth-auth-milhas.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_MILHAS:-}
+      - traefik.http.middlewares.oauth-auth-milhas.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-milhas.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-milhas.chain.middlewares=oauth-errors,oauth-auth-milhas
+      - traefik.http.middlewares.oauth-auth-travel.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_TRAVEL:-}
+      - traefik.http.middlewares.oauth-auth-travel.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-travel.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-travel.chain.middlewares=oauth-errors,oauth-auth-travel
+      - traefik.http.middlewares.oauth-auth-ludoteca.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_LUDOTECA:-}
+      - traefik.http.middlewares.oauth-auth-ludoteca.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-ludoteca.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-ludoteca.chain.middlewares=oauth-errors,oauth-auth-ludoteca
+      - traefik.http.middlewares.oauth-auth-launcher.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_LAUNCHER:-}
+      - traefik.http.middlewares.oauth-auth-launcher.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-launcher.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-launcher.chain.middlewares=oauth-errors,oauth-auth-launcher
+      - traefik.http.middlewares.oauth-auth-quebra-cabeca.forwardauth.address=http://oauth2-proxy:4180/oauth2/auth?allowed_emails=${FORWARD_AUTH_WHITELIST}&allowed_emails=${AUTH_GUESTS_QUEBRA_CABECA:-}
+      - traefik.http.middlewares.oauth-auth-quebra-cabeca.forwardauth.trustForwardHeader=true
+      - traefik.http.middlewares.oauth-auth-quebra-cabeca.forwardauth.authResponseHeaders=X-Auth-Request-User,X-Auth-Request-Email
+      - traefik.http.middlewares.forward-auth-quebra-cabeca.chain.middlewares=oauth-errors,oauth-auth-quebra-cabeca
 
   # error-pages: catch-all router (lowest priority) that renders styled pages for any
   # 4xx/5xx, including 404 (unknown host/path) and 401 (authenticated but not whitelisted).
@@ -229,7 +271,7 @@ services:
       - traefik.http.routers.homepage-ext.tls=true
       - traefik.http.routers.homepage-ext.tls.certresolver=myresolver
       - traefik.http.routers.homepage-ext.service=homepage
-      - traefik.http.routers.homepage-ext.middlewares=error-pages,forward-auth
+      - traefik.http.routers.homepage-ext.middlewares=error-pages,forward-auth-homepage
   sonarr:
     image: lscr.io/linuxserver/sonarr
     container_name: sonarr
@@ -911,7 +953,7 @@ services:
       - traefik.http.routers.dnd-ext.tls=true
       - traefik.http.routers.dnd-ext.tls.certresolver=myresolver
       - traefik.http.routers.dnd-ext.service=dnd
-      - traefik.http.routers.dnd-ext.middlewares=error-pages,forward-auth
+      - traefik.http.routers.dnd-ext.middlewares=error-pages,forward-auth-dnd
     volumes:
       - '${CONFIG_ROOT:-.}/5etools:/usr/local/apache2/htdocs'
 
@@ -931,8 +973,27 @@ services:
       - TZ=${TIMEZONE}
       # intervalo entre coletas automáticas (minutos)
       - MILHAS_COLLECT_INTERVAL_MINUTES=60
+      # host externo (login Google): sem o e-mail do login, o app recusa em vez
+      # de tratar como acesso local (administrador)
+      - MILHAS_EXTERNAL_HOSTS=${MILHAS_EXTERNAL_HOSTNAME}
+      # agente de leitura dos regulamentos (LLM local, serviços abaixo).
+      # Comente para usar só o parser heurístico.
+      - MILHAS_AGENT_URL=http://milhas-agent:8000
+      # mapa mental do MindMeister (página 🧠 Mapa): token pessoal da conta que
+      # abre o mapa (mindmeister.com/api, escopo mindmeister.readonly), no .env
+      - MILHAS_MINDMEISTER_TOKEN=${MILHAS_MINDMEISTER_TOKEN:-}
+      - MILHAS_MINDMEISTER_MAP_ID=2942917941
+      # de quanto em quanto tempo conferir se o mapa mudou (horas)
+      - MILHAS_MINDMEISTER_INTERVAL_HOURS=6
+    networks:
+      - default
+      - milhas-agent
+    depends_on:
+      - milhas-agent
     labels:
       - traefik.enable=true
+      # duas redes: o Traefik precisa saber qual alcança o container
+      - traefik.docker.network=docker-compose-server
       - traefik.http.routers.milhas.rule=(Host(`${MILHAS_HOSTNAME}`))
       - traefik.http.routers.milhas.entrypoints=web-secure
       - traefik.http.routers.milhas.tls=true
@@ -944,7 +1005,59 @@ services:
       - traefik.http.routers.milhas-ext.tls=true
       - traefik.http.routers.milhas-ext.tls.certresolver=myresolver
       - traefik.http.routers.milhas-ext.service=milhas
-      - traefik.http.routers.milhas-ext.middlewares=error-pages,forward-auth
+      - traefik.http.routers.milhas-ext.middlewares=error-pages,forward-auth-milhas
+      # PWA (autorizado pelo Pedro em 09/11/2026): o celular busca o manifest e os
+      # ícones sem a sessão do login (sem isso, o app instalado fica com a inicial
+      # "M"); só esses arquivos estáticos ficam abertos, o resto segue com login
+      - traefik.http.routers.milhas-ext-pwa.rule=Host(`${MILHAS_EXTERNAL_HOSTNAME}`) && (Path(`/manifest.json`) || PathPrefix(`/icons/`))
+      - traefik.http.routers.milhas-ext-pwa.entrypoints=cloudflared
+      - traefik.http.routers.milhas-ext-pwa.tls=true
+      - traefik.http.routers.milhas-ext-pwa.tls.certresolver=myresolver
+      - traefik.http.routers.milhas-ext-pwa.service=milhas
+      - traefik.http.routers.milhas-ext-pwa.priority=1000
+
+  # Agente de leitura do milhas: texto livre (regulamentos) -> estrutura, via
+  # LLM local. Sem internet: só fala com o milhas-llm e só o milhas fala com ele.
+  milhas-agent:
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/milhas/agent
+    container_name: milhas-agent
+    restart: unless-stopped
+    environment:
+      - TZ=${TIMEZONE}
+      # mesmo nome do build arg MODEL do milhas-llm
+      - AGENT_MODEL=qwen3.5:4b
+      # casar com o `cpus` do milhas-llm
+      - AGENT_NUM_THREAD=2
+    networks:
+      - milhas-agent
+    depends_on:
+      - milhas-llm
+
+  # LLM local (Ollama) dos agentes do milhas E do travel: os dois usam o mesmo
+  # qwen3.5:4b, então um container serve aos dois em vez de dois ociosos (o
+  # travel mantém o próprio travel-llm no compose do repo, para quem roda o
+  # projeto sozinho). Disco não muda: os dois Dockerfiles são iguais na camada
+  # do modelo, que o build cache já compartilhava. O modelo vem embutido na
+  # imagem (baixado no build). Sem internet. Pouca CPU e prioridade baixa de propósito: a leitura
+  # roda em segundo plano (~1-2 min por regulamento) e só quando um texto muda;
+  # o modelo sai da RAM 5 min depois da última leitura. Sem GPU: a iGPU é do
+  # Jellyfin (com /dev/dri + OLLAMA_VULKAN=1 + OLLAMA_IGPU_ENABLE=1 fica ~2,5x
+  # mais rápido).
+  milhas-llm:
+    build:
+      context: ${CUSTOM_APPLICATIONS_PATH:-.}/milhas/llm
+      args:
+        MODEL: qwen3.5:4b
+    container_name: milhas-llm
+    restart: unless-stopped
+    cpus: 2
+    cpu_shares: 256
+    mem_limit: 6g
+    environment:
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_MAX_LOADED_MODELS=1
+    networks:
+      - milhas-agent
 
   # Trip planner (Next.js + embedded Python pipeline), single container on :3000.
   # Trips created/edited from the /manage UI persist in the mounted project dirs.
@@ -960,6 +1073,16 @@ services:
     user: "${USER_ID}:${GROUP_ID}"
     environment:
       - TZ=${TIMEZONE}
+      # Agente de dados (card de país, frases): o modelo roda no milhas-llm,
+      # compartilhado com o agente do milhas — mesmo qwen3.5:4b, sem internet e
+      # sem API paga. Os dois enfileiram no mesmo Ollama
+      # (OLLAMA_NUM_PARALLEL=1), e isso não incomoda: as duas leituras são raras
+      # e rodam em segundo plano.
+      - AGENT_OLLAMA_URL=http://milhas-llm:11434
+      # mesmo nome do build arg MODEL do milhas-llm
+      - AGENT_MODEL=qwen3.5:4b
+      # casar com o `cpus` do milhas-llm
+      - AGENT_NUM_THREAD=2
     # App settings (MAPS_PROVIDER, KML_SYNC_INTERVAL_MIN, etc.) come from the project .env.
     env_file:
       - path: ${CUSTOM_APPLICATIONS_PATH:-.}/travel/.env
@@ -967,8 +1090,15 @@ services:
     volumes:
       - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/my_trips:/app/my_trips
       - ${CUSTOM_APPLICATIONS_PATH:-.}/travel/cache:/app/cache
+    networks:
+      - default
+      - milhas-agent
+    depends_on:
+      - milhas-llm
     labels:
       - traefik.enable=true
+      # duas redes: o Traefik precisa saber qual alcança o container
+      - traefik.docker.network=docker-compose-server
       - traefik.http.routers.travel.rule=(Host(`${TRAVEL_HOSTNAME}`))
       - traefik.http.routers.travel.entrypoints=web-secure
       - traefik.http.routers.travel.tls=true
@@ -980,7 +1110,106 @@ services:
       - traefik.http.routers.travel-ext.tls=true
       - traefik.http.routers.travel-ext.tls.certresolver=myresolver
       - traefik.http.routers.travel-ext.service=travel
-      - traefik.http.routers.travel-ext.middlewares=error-pages,forward-auth
+      - traefik.http.routers.travel-ext.middlewares=error-pages,forward-auth-travel
+
+  # Ludoteca: coleção de board games (Next.js + SQLite, :3000). Substitui a planilha
+  # do Drive e o Apps Script: sincroniza com o BGG a cada SYNC_INTERVAL_MINUTES e
+  # guarda tudo em board-games/web/data/ludoteca.db (faça backup dessa pasta).
+  ludoteca:
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/board-games/web
+    container_name: ludoteca
+    restart: unless-stopped
+    # Usuário do host, para o banco na pasta montada continuar editável fora do container.
+    user: "${USER_ID}:${GROUP_ID}"
+    environment:
+      - TZ=${TIMEZONE}
+    # BGG_USERNAME / BGG_PASSWORD / BGG_TOKEN / ADMIN_PASSWORD ficam em
+    # board-games/web/.env (não versionado; modelo em web/.env.example).
+    env_file:
+      - path: ${CUSTOM_APPLICATIONS_PATH:-.}/board-games/web/.env
+        required: false
+    volumes:
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/board-games/web/data:/app/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.ludoteca.rule=(Host(`${LUDOTECA_HOSTNAME}`))
+      - traefik.http.routers.ludoteca.entrypoints=web-secure
+      - traefik.http.routers.ludoteca.tls=true
+      - traefik.http.routers.ludoteca.tls.certresolver=myresolver
+      - traefik.http.services.ludoteca.loadbalancer.server.port=3000
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      - traefik.http.routers.ludoteca-ext.rule=(Host(`${LUDOTECA_EXTERNAL_HOSTNAME}`))
+      - traefik.http.routers.ludoteca-ext.entrypoints=cloudflared
+      - traefik.http.routers.ludoteca-ext.tls=true
+      - traefik.http.routers.ludoteca-ext.tls.certresolver=myresolver
+      - traefik.http.routers.ludoteca-ext.service=ludoteca
+      - traefik.http.routers.ludoteca-ext.middlewares=error-pages,forward-auth-ludoteca
+
+  # Quebra-cabeças: coleção de quebra-cabeças (FastAPI + SQLite, :8000). Substitui a
+  # planilha; as capas buscadas na internet ficam salvas localmente. Tudo fica em
+  # quebra-cabeca/data (quebra-cabeca.db + images/): faça backup dessa pasta.
+  quebra-cabeca:
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/quebra-cabeca
+    container_name: quebra-cabeca
+    restart: unless-stopped
+    environment:
+      - TZ=${TIMEZONE}
+      # Sem senha própria: em casa vale a rede local; de fora, o login Google (forward-auth).
+      - APP_PASSWORD=
+      # O entrypoint ajusta o dono de /data e roda o app como o usuário do host.
+      - PUID=${USER_ID}
+      - PGID=${GROUP_ID}
+    # IMAGE_PROVIDER / BRAVE_API_KEY (opcionais) ficam em quebra-cabeca/.env
+    # (não versionado; modelo em .env.example).
+    env_file:
+      - path: ${CUSTOM_APPLICATIONS_PATH:-.}/quebra-cabeca/.env
+        required: false
+    volumes:
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/quebra-cabeca/data:/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.quebra-cabeca.rule=(Host(`${QUEBRA_CABECA_HOSTNAME}`))
+      - traefik.http.routers.quebra-cabeca.entrypoints=web-secure
+      - traefik.http.routers.quebra-cabeca.tls=true
+      - traefik.http.routers.quebra-cabeca.tls.certresolver=myresolver
+      - traefik.http.services.quebra-cabeca.loadbalancer.server.port=8000
+      # External access via Cloudflare tunnel, behind Google forward-auth + custom error pages
+      - traefik.http.routers.quebra-cabeca-ext.rule=(Host(`${QUEBRA_CABECA_EXTERNAL_HOSTNAME}`))
+      - traefik.http.routers.quebra-cabeca-ext.entrypoints=cloudflared
+      - traefik.http.routers.quebra-cabeca-ext.tls=true
+      - traefik.http.routers.quebra-cabeca-ext.tls.certresolver=myresolver
+      - traefik.http.routers.quebra-cabeca-ext.service=quebra-cabeca
+      - traefik.http.routers.quebra-cabeca-ext.middlewares=error-pages,forward-auth-quebra-cabeca
+
+  # Livros D&D: compara os livros de D&D (oficiais e parceiros) pelo conteúdo, para decidir
+  # o que comprar no D&D Beyond (Node, sem dependências, :8787). Lê os dados direto do
+  # container 5etools e o homebrew do GitHub. Tudo fica em dndbeyond/data (state.json =
+  # livros que tenho, planejados e preços; catalog.json e cache/ são regenerados).
+  livros-dnd:
+    build: ${CUSTOM_APPLICATIONS_PATH:-.}/dndbeyond
+    container_name: livros-dnd
+    restart: unless-stopped
+    # Usuário do host, para o state.json na pasta montada continuar editável fora do container.
+    user: "${USER_ID}:${GROUP_ID}"
+    environment:
+      - TZ=${TIMEZONE}
+      # Baixa os dados pela rede interna; os links e capas no navegador usam o hostname público.
+      - FIVETOOLS_URL=http://5etools
+      - FIVETOOLS_PUBLIC_URL=https://${DND_HOSTNAME}
+    # Sem login: só na rede local (hostname via Traefik ou http://<ip-do-servidor>:8787).
+    ports:
+      - "8787:8787"
+    volumes:
+      - ${CUSTOM_APPLICATIONS_PATH:-.}/dndbeyond/data:/data
+    depends_on:
+      - 5etools
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.livros-dnd.rule=(Host(`${LIVROS_DND_HOSTNAME}`))
+      - traefik.http.routers.livros-dnd.entrypoints=web-secure
+      - traefik.http.routers.livros-dnd.tls=true
+      - traefik.http.routers.livros-dnd.tls.certresolver=myresolver
+      - traefik.http.services.livros-dnd.loadbalancer.server.port=8787
 
   # Launcher: PWA estático com os atalhos dos apps expostos externamente, feito para
   # ficar salvo na tela de início do celular. Sem estado — a lista vive em apps.json,
@@ -1006,7 +1235,7 @@ services:
       - traefik.http.routers.launcher-ext.tls=true
       - traefik.http.routers.launcher-ext.tls.certresolver=myresolver
       - traefik.http.routers.launcher-ext.service=launcher
-      - traefik.http.routers.launcher-ext.middlewares=error-pages,forward-auth
+      - traefik.http.routers.launcher-ext.middlewares=error-pages,forward-auth-launcher
 
   # API auxiliar das automações do Home Assistant (alimentador das gatas +
   # agenda da barbearia). Stateless: o HA chama :8300 via rest_command e
@@ -1063,3 +1292,6 @@ services:
 networks:
   default:
     name: docker-compose-server
+  # sem rota para fora: o LLM só enxerga quem o consome (agente do milhas e travel)
+  milhas-agent:
+    internal: true
