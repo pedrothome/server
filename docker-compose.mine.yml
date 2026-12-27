@@ -970,12 +970,17 @@ services:
     environment:
       - PUID=${USER_ID}
       - PGID=${GROUP_ID}
-      - TZ=${TIMEZONE}
-      # intervalo entre coletas automáticas (minutos)
+      # o app trabalha em UTC; o fuso das telas é de cada pessoa
+      - TZ=UTC
+      # intervalo inicial das coletas de dia (minutos); depois, os horários de
+      # cada fonte ficam em Administração, no app
       - MILHAS_COLLECT_INTERVAL_MINUTES=60
       # host externo (login Google): sem o e-mail do login, o app recusa em vez
       # de tratar como acesso local (administrador)
       - MILHAS_EXTERNAL_HOSTS=${MILHAS_EXTERNAL_HOSTNAME}
+      # nome interno: outros domínios apontados para cá são recusados (IP,
+      # localhost e o externo acima sempre valem)
+      - MILHAS_ALLOWED_HOSTS=${MILHAS_HOSTNAME}
       # agente de leitura dos regulamentos (LLM local, serviços abaixo).
       # Comente para usar só o parser heurístico.
       - MILHAS_AGENT_URL=http://milhas-agent:8000
